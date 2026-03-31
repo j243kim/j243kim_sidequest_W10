@@ -189,6 +189,8 @@ export class Game {
   update() {
     // Input boundary is centralized in InputManager.
     // If no input manager is injected, use a neutral snapshot.
+    // Read the current input snapshot. InputManager.update() is called once
+    // per frame in main.js (before pause detection), so we just read here.
     const inputSnap = {
       left: false,
       right: false,
@@ -201,7 +203,8 @@ export class Game {
       vPressed: false,
       typedChar: null,
       backspacePressed: false,
-      ...(this.input ? (this.input.update(), this.input.input) : null),
+      pausePressed: false,
+      ...(this.input ? this.input.input : null),
     };
 
     if (inputSnap?.debugTogglePressed && this.debug) {

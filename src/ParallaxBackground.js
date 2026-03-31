@@ -37,7 +37,9 @@ export class ParallaxBackground {
       const { img, factor = 1 } = layer;
       if (!img) continue;
 
-      const offsetX = -cameraX * factor;
+      // If reduced motion is enabled, flatten parallax effect
+      const effectiveFactor = window.reducedMotion ? 0 : factor;
+      const offsetX = -cameraX * effectiveFactor;
 
       // tile horizontally
       const imgW = img.width;

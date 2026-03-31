@@ -51,6 +51,9 @@ import { WinScreen } from "./src/ui/WinScreen.js";
 import { LoseScreen } from "./src/ui/LoseScreen.js";
 import { DebugMenu } from "./src/ui/DebugMenu.js";
 import { TitleScreen } from "./src/ui/TitleScreen.js";
+import { PauseMenu } from "./src/ui/PauseMenu.js";
+import { SettingsMenu } from "./src/ui/SettingsMenu.js";
+import { SaveManager } from "./src/SaveManager.js";
 
 /* -----------------------------------------------------------
    HIGH SCORE SYSTEM
@@ -138,6 +141,12 @@ let seedHighScores;
 let winScreen;
 let loseScreen;
 let titleScreen;
+let pauseMenu;
+let settingsMenu;
+let saveManager;
+
+// Pause state: "playing" | "paused" | "settings"
+let pauseState = "playing";
 let showTitle = true; // Start on title screen
 let parallaxLayers = []; // Preloaded parallax layer defs [{ img, factor }, ...]
 
@@ -235,6 +244,15 @@ async function boot() {
   soundManager.load("leafCollect", "assets/sfx/leafCollect.wav");
   soundManager.load("receiveDamage", "assets/sfx/receiveDamage.wav");
 
+  // Apply any previously saved volume settings
+  try {
+    const savedSettings = JSON.parse(localStorage.getItem("gbda302_w10_settings") || "null");
+    if (savedSettings) {
+      if (typeof savedSettings.musicVolume === "number") soundManager.musicVolume = savedSettings.musicVolume / 100;
+      if (typeof savedSettings.sfxVolume === "number") soundManager.sfxVolume = savedSettings.sfxVolume / 100;
+    }
+  } catch { /* ignore */ }
+
   /* -----------------------------------------------------------
      HIGH SCORE SYSTEM INITIALIZATION
 
@@ -248,6 +266,9 @@ async function boot() {
     seed: seedHighScores,
     defaultLevelId: "ffa_level1",
   });
+
+  // --- Save system ---
+  saveManager = new SaveManager();
 
   // --- Parallax layer defs (VIEW) ---
   parallaxLayers = buildParallaxLayers(titlePkg);
@@ -374,6 +395,53 @@ async function buildGameLevel() {
   winScreen = new WinScreen(levelPkg, assets);
   loseScreen = new LoseScreen(levelPkg, assets);
 
+  // Pause menu + Settings menu
+  pauseMenu = new PauseMenu(levelPkg, assets);
+  settingsMenu = new SettingsMenu(levelPkg, assets, { soundManager });
+
+  pauseMenu.onAction = (action) => {
+    if (action === "resume") {
+      pauseMenu.close();
+      pauseState = "playing";
+      window.gamePaused = false;
+    } else if (action === "save") {
+      const ok = saveManager.save(game);
+      pauseMenu.showFlash(ok ? "GAME SAVED!" : "SAVE FAILED");
+    } else if (action === "load") {
+      const data = saveManager.load();
+      if (data) {
+        const ok = saveManager.applySave(game, data);
+        if (ok) {
+          pauseMenu.close();
+          pauseState = "playing";
+          window.gamePaused = false;
+          cameraController?.reset();
+        } else {
+          pauseMenu.showFlash("LOAD FAILED");
+        }
+      } else {
+        pauseMenu.showFlash("NO SAVE FOUND");
+      }
+    } else if (action === "settings") {
+      pauseMenu.close();
+      settingsMenu.open();
+      pauseState = "settings";
+    } else if (action === "restart") {
+      pauseMenu.close();
+      pauseState = "playing";
+      window.gamePaused = false;
+      game.restart();
+      cameraController?.reset();
+    }
+  };
+
+  settingsMenu.onBack = () => {
+    pauseMenu.open();
+    pauseState = "paused";
+  };
+
+  pauseState = "playing";
+
   // VIEW: camera follow + clamp
   cameraController = new CameraController(levelPkg);
   cameraController.setTarget(game.level.playerCtrl.sprite);
@@ -417,7 +485,10 @@ function draw() {
     const viewW = titlePkg.view.viewW;
     const viewH = titlePkg.view.viewH;
 
-    // Title screen update (runs the title Game internally, which calls inputManager.update())
+    // Update input once per frame before any game logic
+    inputManager?.update();
+
+    // Title screen update (runs the title Game internally)
     titleScreen.update();
 
     // Camera follow for title level
@@ -475,13 +546,31 @@ function draw() {
     viewH,
   });
 
-  // Keep paused state synced to debug-menu visibility.
-  if (!debugMenu?.enabled && window.gamePaused) {
-    window.gamePaused = false;
+  // Always update input so edge-detection works even while paused
+  inputManager?.update();
+
+  // --- Pause toggle detection (only during gameplay, not terminal states) ---
+  const won = game?.won === true || game?.level?.won === true;
+  const dead = game?.lost === true || game?.level?.player?.dead === true;
+
+  if (inputManager && !won && !dead) {
+    const snap = inputManager.input;
+    if (snap?.pausePressed && pauseState === "playing" && !debugMenu?.enabled) {
+      pauseState = "paused";
+      window.gamePaused = true;
+      pauseMenu?.open();
+    }
   }
 
-  // Pause game update if debug menu is open
-  if (!window.gamePaused) {
+  // Keep paused state synced to debug-menu visibility.
+  if (!debugMenu?.enabled && !pauseMenu?.enabled && !settingsMenu?.enabled && window.gamePaused) {
+    window.gamePaused = false;
+    pauseState = "playing";
+  }
+
+  // Pause game update if paused (debug menu, pause menu, or settings)
+  const isPaused = window.gamePaused || pauseState !== "playing";
+  if (!isPaused) {
     game.update();
   } else {
     // Freeze all sprite animations and physics
@@ -504,8 +593,6 @@ function draw() {
   cameraController?.applyToP5Camera();
 
   // Check terminal state for HUD/overlay decisions
-  const won = game?.won === true || game?.level?.won === true;
-  const dead = game?.lost === true || game?.level?.player?.dead === true;
   const elapsedMs = Number(game?.elapsedMs ?? game?.level?.elapsedMs ?? 0);
 
   // WORLD draw + HUD composite (hide HUD on win/lose screens)
@@ -546,6 +633,10 @@ function draw() {
   // Draw debug menu overlay if enabled
   debugMenu?.draw();
 
+  // Draw pause menu / settings menu overlays
+  if (pauseState === "paused") pauseMenu?.draw();
+  if (pauseState === "settings") settingsMenu?.draw();
+
   if (won) {
     winScreen?.draw({
       elapsedMs,
@@ -571,14 +662,27 @@ function mousePressed() {
 
 function keyPressed(evt) {
   unlockAudioOnce();
+
+  // Settings menu takes priority when open
+  if (pauseState === "settings" && settingsMenu?.enabled) {
+    if (settingsMenu.handleInput(evt)) return false;
+    return false;
+  }
+
+  // Pause menu takes priority when open
+  if (pauseState === "paused" && pauseMenu?.enabled) {
+    if (pauseMenu.handleInput(evt)) return false;
+    return false;
+  }
+
   // Debug menu: toggle with backtick (`) key
   if (evt && (evt.key === "`" || evt.key === "Dead")) {
     debugMenu.toggle();
     return false;
   }
   // If debug menu is open, only handle debug menu navigation/toggles
-  if (window.gamePaused) {
-    if (debugMenu?.enabled && debugMenu.handleInput(evt)) {
+  if (window.gamePaused && debugMenu?.enabled) {
+    if (debugMenu.handleInput(evt)) {
       return false;
     }
     // Block all other input

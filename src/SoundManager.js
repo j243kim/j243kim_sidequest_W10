@@ -18,6 +18,8 @@
 export class SoundManager {
   constructor() {
     this.sfx = {};
+    this._musicVolume = 0.5;
+    this._sfxVolume = 0.7;
   }
 
   load(name, path) {
@@ -25,7 +27,10 @@ export class SoundManager {
   }
 
   play(name) {
-    this.sfx[name]?.play();
+    const snd = this.sfx[name];
+    if (!snd) return;
+    if (typeof snd.setVolume === "function") snd.setVolume(this._sfxVolume);
+    snd.play();
   }
 
   playLoop(name) {
@@ -34,6 +39,7 @@ export class SoundManager {
 
     if (typeof snd.isPlaying === "function" && snd.isPlaying()) return;
 
+    if (typeof snd.setVolume === "function") snd.setVolume(this._musicVolume);
     if (typeof snd.setLoop === "function") snd.setLoop(true);
     if (typeof snd.loop === "function") {
       snd.loop();
@@ -45,5 +51,25 @@ export class SoundManager {
 
   stop(name) {
     this.sfx[name]?.stop?.();
+  }
+
+  get musicVolume() {
+    return this._musicVolume;
+  }
+
+  set musicVolume(v) {
+    this._musicVolume = Math.max(0, Math.min(1, v));
+    const music = this.sfx["music"];
+    if (music && typeof music.setVolume === "function") {
+      music.setVolume(this._musicVolume);
+    }
+  }
+
+  get sfxVolume() {
+    return this._sfxVolume;
+  }
+
+  set sfxVolume(v) {
+    this._sfxVolume = Math.max(0, Math.min(1, v));
   }
 }

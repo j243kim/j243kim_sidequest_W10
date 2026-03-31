@@ -26,6 +26,7 @@ export class InputManager {
       eKey: false,
       vKey: false,
       backspace: false,
+      pause: false,
     };
     this._prevLetters = {};
 
@@ -45,6 +46,7 @@ export class InputManager {
       vPressed: false,
       typedChar: null,
       backspacePressed: false,
+      pausePressed: false,
     };
   }
 
@@ -62,6 +64,7 @@ export class InputManager {
       this._input.vPressed = false;
       this._input.typedChar = null;
       this._input.backspacePressed = false;
+      this._input.pausePressed = false;
       return this._input;
     }
 
@@ -83,6 +86,7 @@ export class InputManager {
     const enterDown = kb.pressing("enter");
     const eDown = kb.pressing("e");
     const vDown = kb.pressing("v");
+    const pauseDown = kb.pressing("escape") || kb.pressing("p");
 
     // -----------------------
     // Write snapshot
@@ -98,6 +102,7 @@ export class InputManager {
     this._input.enterPressed = enterDown && !this._prevDown.enter;
     this._input.ePressed = eDown && !this._prevDown.eKey;
     this._input.vPressed = vDown && !this._prevDown.vKey;
+    this._input.pausePressed = pauseDown && !this._prevDown.pause;
 
     // Typed character detection (A-Z)
     this._input.typedChar = null;
@@ -126,6 +131,7 @@ export class InputManager {
     this._prevDown.eKey = eDown;
     this._prevDown.vKey = vDown;
     this._prevDown.backspace = backspaceDown;
+    this._prevDown.pause = pauseDown;
 
     return this._input;
   }
