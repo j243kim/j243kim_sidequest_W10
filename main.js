@@ -464,7 +464,7 @@ async function buildGameLevel() {
 function setup() {
   // Create a tiny placeholder canvas immediately so p5 is happy,
   // then pause the loop until our async boot finishes.
-  new Canvas(10, 10, "pixelated");
+  new Canvas(240, 192, "pixelated");
   pixelDensity(1);
   // noLoop();
 
@@ -478,7 +478,16 @@ function setup() {
 }
 
 function draw() {
-  if (!bootDone) return;
+  if (!bootDone) {
+    // Show a loading screen while assets are being fetched
+    background(20, 16, 28);
+    fill(220, 235, 160);
+    noStroke();
+    textAlign(CENTER, CENTER);
+    textSize(8);
+    text("Loading...", width / 2, height / 2);
+    return;
+  };
 
   // --- Title screen ---
   if (showTitle && titleScreen) {
