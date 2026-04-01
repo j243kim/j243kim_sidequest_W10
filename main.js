@@ -333,7 +333,7 @@ function initRuntime() {
   // VIEW: parallax background renderer (needed for title screen too)
   parallax = new ParallaxBackground(parallaxLayers);
 
-  loop();
+  // loop();
 }
 
 // ------------------------------------------------------------
@@ -466,7 +466,7 @@ function setup() {
   // then pause the loop until our async boot finishes.
   new Canvas(10, 10, "pixelated");
   pixelDensity(1);
-  noLoop();
+  // noLoop();
 
   if (bootStarted) return;
   bootStarted = true;
