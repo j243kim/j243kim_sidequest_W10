@@ -684,6 +684,19 @@ function keyPressed(evt) {
     return false;
   }
 
+  // Handle pause hotkeys directly so P/Escape doesn't rely only on kb polling.
+  if (!showTitle && game && levelPkg) {
+    const isPauseKey = evt?.key === "Escape" || evt?.key === "p" || evt?.key === "P";
+    const won = game?.won === true || game?.level?.won === true;
+    const dead = game?.lost === true || game?.level?.player?.dead === true;
+    if (isPauseKey && !won && !dead && !debugMenu?.enabled) {
+      pauseState = "paused";
+      window.gamePaused = true;
+      pauseMenu?.open();
+      return false;
+    }
+  }
+
   // Debug menu: toggle with backtick (`) key
   if (evt && (evt.key === "`" || evt.key === "Dead")) {
     debugMenu.toggle();
